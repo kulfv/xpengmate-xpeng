@@ -1,0 +1,46 @@
+services:
+  xpeng-adapter-login:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: xpeng-adapter-base:local
+    container_name: xpeng-adapter-login
+    env_file: .env
+    # Bind localhost by default; override BIND_ADDRESS for a private LAN/WG interface.
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8765:8765"
+    volumes:
+      - /usr/share/zoneinfo/Asia/Shanghai:/etc/localtime:ro
+      - ${XPENG_HOST_DATA_DIR:-../data/engine}:/data/engine
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      LOGIN_HOST: 0.0.0.0
+      LOGIN_PORT: 8765
+      XPENG_MAIN_DATA_DIR: /data/engine
+      XPENG_MAIN_LIVE_DIR: /data/engine/data/main
+
+  xpeng-adapter-collector:
+    build:
+      context: .
+      dockerfile: Dockerfile.runtime
+    profiles: ["collector"]
+    container_name: xpeng-adapter-collector
+    command: ["python", "/app/collector_service.py"]
+    depends_on:
+      - xpeng-adapter-login
+    env_file: .env
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8210:8210"
+    volumes:
+      - /usr/share/zoneinfo/Asia/Shanghai:/etc/localtime:ro
+      - ${XPENG_HOST_DATA_DIR:-../data/engine}:/data/engine
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      ADAPTER_HOST: 0.0.0.0
+      ADAPTER_PORT: 8210
+      XPENG_MAIN_DATA_DIR: /data/engine
+      XPENG_MAIN_LIVE_DIR: /data/engine/data/main
+      XPENG_FULL_STATUS_INTERVAL_SECONDS: "60"
+      XPENG_MESSAGE_STALE_AFTER_SECONDS: "180"

@@ -1,0 +1,21 @@
+# Resource and log caps for the XPENG adapter containers.
+# Load with:
+#   docker compose -f docker-compose.yml -f docker-compose.optimize.yml --profile collector up -d
+services:
+  xpeng-adapter-login:
+    mem_limit: 96m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  xpeng-adapter-collector:
+    mem_limit: 96m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

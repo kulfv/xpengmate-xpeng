@@ -1,0 +1,73 @@
+{
+  "vehicle": {
+    "vehicle_id": "vehicle-001",
+    "eid": "vehicle-001",
+    "vin": "LSJXP00000000000",
+    "display_name": "XPENG 086647",
+    "vehicleAppearance": {
+      "vehicleColorCode": "1B"
+    },
+    "function": {
+      "WHEEL_SIZE_18": true
+    }
+  },
+  "meta": {
+    "source": "mqtt",
+    "mqtt_connected": true,
+    "timestamp_ms": 1765700100000
+  },
+  "instant": {
+    "charge": {
+      "battery_soc": 58,
+      "charging_state": 2,
+      "charge_gun_status": 1,
+      "max_range_charge": 100,
+      "electric_current_limit": 27
+    },
+    "chargeStatistics": {
+      "usageElectricity": 12.34,
+      "chargeTime": 1560,
+      "completeTime": 26,
+      "addedRange": 45
+    },
+    "odometer": {
+      "total_mileage": 70688
+    },
+    "hvac": {
+      "hvac_on": 0,
+      "outside_temp": 8.5,
+      "hvac_wind_speed": 3,
+      "hvac_temp_float": 24.0
+    },
+    "door": {},
+    "window": {},
+    "tail": {},
+    "ext": {},
+    "tpms": {},
+    "seat": {
+      "driver_seat_heat": 1,
+      "passenger_seat_heat": 0
+    },
+    "steerWheel": {
+      "steering_wheel_heat": 0
+    }
+  },
+  "interval": {
+    "charge": {
+      "electricity": 82.4,
+      "charge_rate": 27.1,
+      "voltage": 330.2
+    },
+    "drive": {
+      "coordType": 1,
+      "latitude": 34.6123,
+      "longitude": 112.4567,
+      "angle": 92,
+      "speed": 42.5,
+      "coordValid": true
+    }
+  },
+  "digital_vehicle": {
+    "ota": "{\"status\": 7, \"osName\": \"XOS\", \"osVersion\": \"5.10.6.8902\"}"
+  }
+}

@@ -1,0 +1,57 @@
+# Resource and log caps for the upstream TeslaMate/XpengMate stack.
+# Load together with the base Compose files:
+#   docker compose -f docker-compose.yml -f docker-compose.teslamateapi.yml -f docker-compose.optimize.yml up -d
+services:
+  xpengmate:
+    mem_limit: 512m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  engine:
+    mem_limit: 128m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  database:
+    mem_limit: 320m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  grafana:
+    mem_limit: 512m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mosquitto:
+    mem_limit: 64m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  teslamateapi:
+    mem_limit: 256m
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

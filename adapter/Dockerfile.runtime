@@ -1,0 +1,7 @@
+# Collector runtime: reuse the base Python image and copy the adapter app.
+FROM xpeng-adapter-base:local
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/ ./

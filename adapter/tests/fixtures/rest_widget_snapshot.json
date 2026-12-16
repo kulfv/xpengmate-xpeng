@@ -1,0 +1,36 @@
+{
+  "vehicle": {
+    "vehicle_id": "vehicle-001",
+    "eid": "vehicle-001",
+    "vin": "LSJXP00000000000",
+    "display_name": "XPENG 086647"
+  },
+  "meta": {
+    "source": "rest-widget",
+    "mqtt_connected": false,
+    "timestamp_ms": 1765700000000
+  },
+  "instant": {
+    "charge": {
+      "battery_soc": 36,
+      "charging_state": 15,
+      "charge_gun_status": 0,
+      "charge_connector_status": 0,
+      "slow_charge_port_status": 2,
+      "max_range_charge": 170,
+      "time_to_complete_charge_min": 42
+    },
+    "odometer": {
+      "total_mileage": 70663
+    },
+    "hvac": {},
+    "door": {
+      "driver_door_lock_st": 1
+    },
+    "window": {},
+    "tail": {},
+    "ext": {},
+    "tpms": {}
+  },
+  "interval": {}
+}

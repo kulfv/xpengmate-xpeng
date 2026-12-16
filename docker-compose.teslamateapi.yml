@@ -1,0 +1,29 @@
+# Read-only TeslaMateApi for MateDroid.
+# Load beside the upstream Compose file:
+#   docker compose -f docker-compose.yml -f docker-compose.teslamateapi.yml up -d teslamateapi
+services:
+  teslamateapi:
+    image: tobiasehlert/teslamateapi:latest
+    container_name: xpengmate-teslamateapi
+    restart: always
+    depends_on:
+      - database
+      - mosquitto
+    environment:
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+      - DATABASE_USER=xpengmate
+      - DATABASE_PASS=${DATABASE_PASS:?set DATABASE_PASS in .env}
+      - DATABASE_NAME=xpengmate
+      - DATABASE_HOST=database
+      - DATABASE_PORT=5432
+      - DATABASE_SSL=disable
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=1883
+      - TZ=${TZ:-Asia/Shanghai}
+      # MateDroid only reads history/status through this API. Vehicle commands stay disabled.
+      - ENABLE_COMMANDS=false
+      - DEBUG_MODE=false
+    ports:
+      # Localhost by default; override BIND_ADDRESS only for a private LAN/WG interface.
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:8080"
+    mem_limit: 256m

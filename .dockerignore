@@ -1,0 +1,32 @@
+elixir/_build/
+.git/
+.gitignore
+Dockerfile
+Makefile
+README*
+elixir/test/
+**/node_modules
+import/
+# Runtime state and secrets (bind-mounted into the containers, written by them
+# as root). Nothing in any image is built from this directory.
+data/
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+*.sql
+*.dump
+*.zip
+*.log
+*.pyc
+__pycache__/
+.pytest_cache/
+teslamate.bck
+._*
+.DS_Store

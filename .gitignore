@@ -1,0 +1,42 @@
+# Secrets and runtime state
+.env
+.env.*
+!.env.example
+adapter/.env
+data/
+secrets/
+import/
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.sqlite
+*.sqlite3
+*.db
+*.bck
+*.log
+*.crt
+*.cer
+*.sql
+*.dump
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Elixir / Node build output
+elixir/_build/
+elixir/deps/
+node_modules/
+
+# Editor / OS
+.DS_Store
+._*
+*.swp
+.idea/
+.vscode/
