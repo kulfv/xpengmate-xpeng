@@ -5,7 +5,7 @@
 - This directory is an isolated source copy for later publication.
 - The running server, database, MQTT broker, containers, login sessions, tokens,
   certificates and vehicle history were not modified to prepare this copy.
-- No Git remote is configured and no commit or push has been performed.
+- A Git remote is configured and the local `main` branch has been pushed to GitHub.
 
 ## Removed or excluded
 
@@ -55,14 +55,13 @@ source, tests and fixtures:
 ## Remote repository state
 
 - GitHub account verified: `kulfv`.
-- Public repository created: `https://github.com/kulfv/xpengmate-xpeng`.
-- Local initial commit: `3fafa49` on `main`.
-- Remote code push remains pending: the shell has no stored GitHub Git credential
-  and the available GitHub connector exposes file-content writes rather than a
-  generic Git push.
+- Public repository: `https://github.com/kulfv/xpengmate-xpeng`.
+- Pushed branch: `main`.
+- Pushed source tree: 827 tracked files, matching the local committed tree.
+- Latest local and remote commit: `9db7b98`.
 
-## Remaining checks before publishing
+## Remaining checks after publishing
 
 1. Final review of upstream license, NOTICE and attribution files.
-2. Transfer the local `main` commit to the empty remote repository through an
-   authenticated Git remote or the supported file-push path.
+2. Keep GitHub CLI credentials outside the repository; they are stored only in
+   the local sandbox credential configuration.
