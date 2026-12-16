@@ -52,8 +52,17 @@ source, tests and fixtures:
 5. The adapter must sign in with the vehicle's main/primary XPENG account. A
    sub-account lacks the required REST/MQTT vehicle-data permissions.
 
+## Remote repository state
+
+- GitHub account verified: `kulfv`.
+- Public repository created: `https://github.com/kulfv/xpengmate-xpeng`.
+- Local initial commit: `3fafa49` on `main`.
+- Remote code push remains pending: the shell has no stored GitHub Git credential
+  and the available GitHub connector exposes file-content writes rather than a
+  generic Git push.
+
 ## Remaining checks before publishing
 
 1. Final review of upstream license, NOTICE and attribution files.
-2. Explicit user confirmation before creating the GitHub repository, making
-   the first commit, or pushing code.
+2. Transfer the local `main` commit to the empty remote repository through an
+   authenticated Git remote or the supported file-push path.
