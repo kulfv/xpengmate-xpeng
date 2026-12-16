@@ -1,4 +1,4 @@
-"""Read-only REST verification for the deployed main-account session.
+"""Read-only REST verification for the deployed collector-account session.
 
 Run this inside the adapter container after the browser login has saved tokens:
 

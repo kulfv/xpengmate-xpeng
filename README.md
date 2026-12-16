@@ -104,8 +104,9 @@ The login service binds to `${BIND_ADDRESS:-127.0.0.1}:8765`. The collector
 health endpoint binds to `${BIND_ADDRESS:-127.0.0.1}:8210`. Expose these only on
 a private LAN or VPN interface, never on the public internet.
 
-Use the vehicle's main/primary XPENG account. A secondary or sub-account lacks
-the required permissions for REST snapshots and MQTT telemetry.
+Use a dedicated XPENG account bound to, or authorized for, the target vehicle.
+An authorized shared or secondary account can collect live REST snapshots and
+MQTT telemetry; cloud history report endpoints may remain limited.
 
 If the main engine uses the adapter as an upstream provider, set in the main
 `.env`:

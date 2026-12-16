@@ -46,10 +46,10 @@ Copy `.env.example` to `.env` and fill the placeholders.
 
 ## 3. Adapter environment
 
-The adapter has its own `.env` in `adapter/`. Sign in with the vehicle's
-main/primary XPENG account: a secondary or sub-account lacks the required
-vehicle-data permissions, so REST snapshots and MQTT telemetry may be
-unavailable or incomplete.
+The adapter has its own `.env` in `adapter/`. Use a dedicated XPENG account
+bound to, or authorized for, the target vehicle. An authorized shared or
+secondary account can collect live REST snapshots and MQTT telemetry; cloud
+history trip, charging and energy-report endpoints may remain unavailable.
 
 | Variable | Purpose |
 | --- | --- |

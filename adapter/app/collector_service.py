@@ -1,7 +1,7 @@
 """Collector + Provider entrypoint for the post-login stage.
 
 The login container remains the browser-assisted first-login service. Once the
-main-account tokens are saved, this entrypoint can run as a separate container
+collector-account tokens are saved, this entrypoint can run as a separate container
 (or replace the login command after the first successful login): it refreshes
 the REST widget snapshot, starts the read-only MQTT collector, and exposes the
 standard Provider HTTP API to XPengMate.

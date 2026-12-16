@@ -10,12 +10,14 @@ and a Tesla-compatible Provider HTTP layer.
 - `xpeng-adapter-collector`: Provider/collector service on container port
   `8210`, started with the `collector` Compose profile.
 
-## Account requirement
+## Account selection
 
-Sign in with the vehicle's main/primary XPENG account. A secondary or
-sub-account does not have the required vehicle-data permissions, so REST
-snapshots and MQTT telemetry may be unavailable or incomplete. Do not run a
-separate sub-account collector for this deployment.
+Use a dedicated XPENG account for this collector. The account must be bound to,
+or authorized for, the target vehicle so it can read the REST snapshot and
+subscribe to vehicle MQTT telemetry. An authorized shared or secondary account
+can collect live vehicle state; some cloud history trip, charging and
+energy-report endpoints may remain unavailable. Keep the collector's token,
+MQTT credentials and history storage separate from the daily phone App session.
 
 ## Start
 

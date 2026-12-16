@@ -49,8 +49,9 @@ source, tests and fixtures:
 4. Public builds may download Docker base images, Elixir/Hex dependencies and
    Python/PyPI packages at build time; offline vendoring is not required for the
    first release.
-5. The adapter must sign in with the vehicle's main/primary XPENG account. A
-   sub-account lacks the required REST/MQTT vehicle-data permissions.
+5. Use a dedicated, vehicle-authorized XPENG account for the collector. An
+   authorized shared/secondary account can collect live REST/MQTT state; cloud
+   history report endpoints may remain limited.
 
 ## Remote repository state
 

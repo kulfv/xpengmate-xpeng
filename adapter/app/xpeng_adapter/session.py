@@ -1,6 +1,6 @@
 """Authenticated domestic REST session for the XPENG adapter.
 
-The session owns the main-account AT/RT and performs signed business calls to
+The session owns the configured collector-account AT/RT and performs signed business calls to
 ``apps.xiaopeng.com``. Vendor modules under ``vendor/`` provide the domestic
 signature, key pool and token-refresh protocol; this layer keeps account
 isolation, error boundaries and response handling inside the adapter.
@@ -72,7 +72,7 @@ class RestSession:
 
     def _require_session(self) -> None:
         if not self.uid or not self.access_token or not self.refresh_token:
-            raise LoginRequired("主账号会话缺失；需要重新完成浏览器短信登录")
+            raise LoginRequired("采集账号会话缺失；需要重新完成浏览器短信登录")
 
     def ensure_fresh(self) -> None:
         """Refresh the access token near expiry. Missing expiry data refreshes once."""

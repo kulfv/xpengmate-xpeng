@@ -1,6 +1,6 @@
 """Read-only inventory of domestic XPENG history routes.
 
-Run after the main-account REST check succeeds:
+Run after the collector-account REST check succeeds:
 
 ```bash
 docker compose exec xpeng-adapter-login python /app/verify_history.py

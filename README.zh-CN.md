@@ -90,7 +90,7 @@ docker compose --profile collector up -d --build
 
 登录服务绑定 `${BIND_ADDRESS:-127.0.0.1}:8765`；采集器健康检查接口绑定 `${BIND_ADDRESS:-127.0.0.1}:8210`。这些端口只应暴露给私有局域网或 VPN，不要直接发布到公网。
 
-必须使用车辆对应的主 XPENG 账号；副账号缺少 REST 快照和 MQTT 遥测所需权限。
+使用绑定目标车辆或已获得车辆授权的专用 XPENG 账号。获得授权的共享账号或副账号可以采集实时 REST 快照和 MQTT 遥测；云端历史报表接口可能仍受限。
 
 如果主 Engine 通过适配器作为上游 Provider，在主 `.env` 中设置：
 
