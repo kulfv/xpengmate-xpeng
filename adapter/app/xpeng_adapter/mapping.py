@@ -135,6 +135,32 @@ def parse_ota(raw: Mapping[str, Any]) -> dict[str, Any]:
     return ota if isinstance(ota, Mapping) else {}
 
 
+def _sentry_camera(ext_i: Mapping[str, Any]) -> int | None:
+    return as_int(ext_i.get("soldier_camera_status"))
+
+
+def _sentry_protect(protect_i: Mapping[str, Any]) -> int | None:
+    return as_int(protect_i.get("protect_mode_status"))
+
+
+def _sentry_mode(ext_i: Mapping[str, Any], protect_i: Mapping[str, Any]) -> bool:
+    camera = _sentry_camera(ext_i)
+    protect = _sentry_protect(protect_i)
+    if camera == 1 or protect == 1:
+        return True
+    if camera == 0 and protect == 0:
+        return False
+    return False
+
+
+def _sentry_source(ext_i: Mapping[str, Any], protect_i: Mapping[str, Any]) -> str:
+    if _sentry_camera(ext_i) is not None:
+        return "mqtt-ext"
+    if _sentry_protect(protect_i) is not None:
+        return "mqtt-protect"
+    return "default"
+
+
 def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
     instant = raw.get("instant") or {}
     interval = raw.get("interval") or {}
@@ -220,6 +246,7 @@ def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
     speed_kmh = as_float(drive_x.get("speed"))
     shift_code = as_int(drive_i.get("shift_state"))
     ext_i = instant.get("ext") or {}
+    protect_i = instant.get("protectMode") or {}
     vehicle_mode = as_int(ext_i.get("vehicleMode"))
     # Field-calibrated on 2026-12-15 with stationary R/N/D/P samples: 1=D, 2=N,
     # 3=R, 4=P. Code 0 has not appeared and must not be guessed. When the gear
@@ -302,9 +329,11 @@ def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
         "side_mirror_heaters": as_enabled(hvac_i.get("hvac_mirror_heat_mode")),
         "seat_heater_left": as_enabled(seat_i.get("driver_seat_heat")),
         "seat_heater_right": as_enabled(seat_i.get("passenger_seat_heat")),
-        "seat_heater_rear_left": as_enabled(seat_i.get("left_rear_seat_heat")),
-        "seat_heater_rear_right": as_enabled(seat_i.get("right_rear_seat_heat")),
+        "seat_ventilation_left": as_enabled(seat_i.get("driver_seat_ventilation")),
+        "seat_ventilation_right": as_enabled(seat_i.get("passenger_seat_ventilation")),
         "steering_wheel_heater": as_enabled(steering_i.get("steering_wheel_heat")),
+        "quick_warm_on": as_int(hvac_i.get("hvac_quick_warm_mode")) == 1,
+        "quick_cool_on": as_int(hvac_i.get("hvac_quick_cool_mode")) == 1,
         "timestamp": timestamp_ms,
     }
 
@@ -326,6 +355,7 @@ def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
         "rear_left_door_open": as_int(door_i.get("rear_left_door_ajar_st")) == 1,
         "rear_right_door_open": as_int(door_i.get("rear_right_door_ajar_st")) == 1,
         "trunk_open": as_int(tail_i.get("tail_status")) == 2,
+        "frunk_open": as_int(door_i.get("bonnet_ajar_st")) == 1,
         "windows_open": any(
             as_int(window_i.get(key)) == 1
             for key in ("driver_window_st", "passenger_window_st", "rear_left_window_st", "rear_right_window_st")
@@ -335,7 +365,10 @@ def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
         "rd_window": status_flag(window_i.get("rear_left_window_st")),
         "rp_window": status_flag(window_i.get("rear_right_window_st")),
         "rt": 1 if as_int(tail_i.get("tail_status")) == 2 else 0,
-        "sentry_mode": as_int(instant.get("ext", {}).get("soldier_camera_status")) == 1,
+        "sentry_camera_status": _sentry_camera(ext_i),
+        "sentry_protect_mode_status": _sentry_protect(protect_i),
+        "sentry_mode": _sentry_mode(ext_i, protect_i),
+        "sentry_source": _sentry_source(ext_i, protect_i),
         "is_user_present": False,
         "tpms_pressure_fl": kpa_to_bar(tpms_i.get("tpms_pressure_fl")),
         "tpms_pressure_fr": kpa_to_bar(tpms_i.get("tpms_pressure_fr")),
