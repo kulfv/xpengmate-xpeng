@@ -4,8 +4,9 @@
 required containers, adapter and engine health endpoints, MQTT freshness, token
 remaining lifetime, and pushes alerts to an Ntfy topic.
 
-The wake observer checks fresh driving or charging signals and asks the Elixir
-logging process to resume when activity appears after parked/idle state.
+The wake observer checks fresh driving, charging, unlocked, climate-on, sentry
+and security-change signals, then asks the Elixir logging process to resume when
+activity appears after parked/idle state.
 
 ## Configuration
 
@@ -29,8 +30,10 @@ Main environment variables:
 | `ADAPTER_URL` | Adapter collector health URL; default `http://127.0.0.1:8210/healthz`. |
 | `ENGINE_URL` | Engine health URL; default `http://127.0.0.1:8201/healthz`. |
 | `WAKE_RESUME_ENABLED` | Enable or disable the Elixir resume action. |
-| `WAKE_CHECK_INTERVAL_SECONDS` | Wake observer loop interval; default `5`. |
-| `WAKE_FRESH_MAX_SECONDS` | Maximum accepted MQTT frame age; default `10`. |
+| `WAKE_CHECK_INTERVAL_SECONDS` | Wake observer loop interval; default `1`. |
+| `WAKE_FRESH_MAX_SECONDS` | Maximum accepted MQTT section/frame age; default `60`. |
+| `WAKE_RESUME_RECHECK_SECONDS` | Minimum delay before another Elixir resume attempt; default `10`. |
+| `WAKE_CLIMATE_OFF_GRACE_SECONDS` | Grace period after climate turns off before idle sleep may resume; default `180`. |
 | `WAKE_SPEED_THRESHOLD_KMH` | Driving speed threshold; default `0.5`. |
 | `WAKE_CHARGE_POWER_FLOOR_KW` | Charging power fallback threshold; default `0.2`. |
 | `REQUIRED_CONTAINERS` | Comma-separated Docker container names checked by the watchdog. |
