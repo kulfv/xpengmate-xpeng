@@ -63,7 +63,20 @@ class AdapterService:
             meta["rest_refresh_ms"] = now_ms
         return self.rest_snapshot
 
+    def _section_ages(self, latest: Mapping[str, Any]) -> dict[str, float | None]:
+        meta = latest.get("meta") if isinstance(latest.get("meta"), Mapping) else {}
+        sections = meta.get("sections") if isinstance(meta.get("sections"), Mapping) else {}
+        now_ms = time.time() * 1000
+        ages: dict[str, float | None] = {}
+        for section, entry in sections.items():
+            if isinstance(entry, Mapping) and entry.get("updated_ms") is not None:
+                ages[section] = max(0.0, round((now_ms - float(entry["updated_ms"])) / 1000.0, 1))
+            else:
+                ages[section] = None
+        return ages
+
     def health(self) -> dict[str, Any]:
+        raw = self.store.raw
         latest = self.store.snapshot()
         drive_state = latest.get("drive_state") or {}
         charge_state = latest.get("charge_state") or {}
@@ -90,6 +103,7 @@ class AdapterService:
         mqtt_stale = bool(
             tcp_connected and message_age is not None and message_age > stale_after
         )
+        section_ages = self._section_ages(raw)
 
         return {
             "ready": self.ready,
@@ -109,6 +123,10 @@ class AdapterService:
             "mqtt_is_charging": charging_state in {"Starting", "Charging"},
             "mqtt_charger_power_kw": charger_power,
             "mqtt_stale": mqtt_stale,
+            "mqtt_section_ages": section_ages,
+            "mqtt_vehicle_state": latest.get("vehicle_state") or {},
+            "mqtt_charge_state": latest.get("charge_state") or {},
+            "mqtt_climate_state": latest.get("climate_state") or {},
             "state": "online" if mqtt_connected else "offline",
             "rest_data_age_seconds": rest_age,
             "data_age_seconds": telemetry_age,
@@ -249,8 +267,9 @@ class AdapterService:
             self._refresh_weather_once()
 
     def _rest_loop(self) -> None:
+        rest_interval = max(10.0, float(os.environ.get("XPENG_REST_INTERVAL_SECONDS", "10")))
         self._refresh_rest_once()
-        while not self._stop.wait(120):
+        while not self._stop.wait(rest_interval):
             self._refresh_rest_once()
 
     def _refresh_rest_once(self) -> None:
@@ -260,9 +279,10 @@ class AdapterService:
             self.last_error = f"{type(exc).__name__}: {exc}"
 
     def _mqtt_retry_loop(self) -> None:
-        status_interval = max(15, int(os.environ.get("XPENG_FULL_STATUS_INTERVAL_SECONDS", "60")))
+        status_interval = max(5, int(os.environ.get("XPENG_FULL_STATUS_INTERVAL_SECONDS", "60")))
+        retry_interval = max(5.0, float(os.environ.get("XPENG_MQTT_RETRY_INTERVAL_SECONDS", "5")))
         next_status_at = time.monotonic()
-        while not self._stop.wait(20):
+        while not self._stop.wait(retry_interval):
             collector = self.collector
             if collector and collector.connected:
                 if collector.messages == 0 or time.monotonic() >= next_status_at:
