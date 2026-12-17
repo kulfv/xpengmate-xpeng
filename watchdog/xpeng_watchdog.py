@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 DEFAULT_ENV = "/data/engine/secrets/ntfy-watchdog.env"
 DEFAULT_STATE = "/data/engine/state/watchdog-state.json"
@@ -28,10 +28,10 @@ MQTT_FILE = "/data/engine/secrets/main/mqtt.json"
 
 DEFAULT_REQUIRED_CONTAINERS = [
     "xpeng-adapter-collector",
-    "xpengmate-engine",
-    "xpengmate-xpengmate",
-    "xpengmate-database",
-    "xpengmate-mosquitto",
+    "xpengmate-engine-1",
+    "xpengmate-xpengmate-1",
+    "xpengmate-database-1",
+    "xpengmate-mosquitto-1",
 ]
 
 REQUIRED_CONTAINERS = [
@@ -41,7 +41,7 @@ REQUIRED_CONTAINERS = [
 ] or DEFAULT_REQUIRED_CONTAINERS
 
 XPENGMATE_CONTAINER = os.environ.get(
-    "XPENGMATE_CONTAINER", "xpengmate-xpengmate"
+    "XPENGMATE_CONTAINER", "xpengmate-xpengmate-1"
 )
 VEHICLE_DB_ID = 1
 WAKE_GEARS = frozenset({"D", "N", "R"})
@@ -155,13 +155,18 @@ def send_ntfy(
     if auth:
         token = base64.b64encode(":".join(auth).encode("utf-8")).decode("ascii")
         request.add_header("Authorization", f"Basic {token}")
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            if response.status not in {200, 202}:
-                return f"HTTP {response.status}"
-            return None
-    except Exception as exc:
-        return f"{type(exc).__name__}: {exc}"
+    last_error: str | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                if response.status not in {200, 202}:
+                    return f"HTTP {response.status}"
+                return None
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            if attempt < 2:
+                time.sleep(1)
+    return last_error
 
 
 def token_remaining(path: Path) -> tuple[float | None, str | None]:
@@ -222,39 +227,205 @@ def resume_elixir_logging() -> tuple[bool, str]:
     return True, detail
 
 
+def _truthy(value: Any) -> bool:
+    return value is True or value == 1 or str(value).lower() in {"true", "on", "1"}
+
+
+def _charge_plugged(charge: Mapping[str, Any] | None) -> bool:
+    if not isinstance(charge, Mapping):
+        return False
+    connected_state = charge.get("charging_state") in {"Connected", "Starting", "Charging", "Complete"}
+    cable = charge.get("conn_charge_cable")
+    latch = charge.get("charge_port_latch")
+    latch_engaged = latch == "Engaged"
+    # Connected state, cable and engaged latch decide plug presence. Port-door
+    # status alone is not enough; charger kW remains a fallback only.
+    return bool(connected_state or cable or latch_engaged)
+
+
+def _charge_activity(charge: Mapping[str, Any]) -> tuple[bool, str]:
+    charging_state = charge.get("charging_state")
+    power = charge.get("charger_power")
+    try:
+        power_kw = float(power) if power is not None else None
+    except (TypeError, ValueError):
+        power_kw = None
+
+    plugged = _charge_plugged(charge)
+    active_state = charging_state in {"Starting", "Charging"}
+    power_active = power_kw is not None and power_kw > CHARGE_POWER_FLOOR_KW
+    active = active_state or power_active
+
+    if active:
+        reason = f"charging={charging_state}, power={power_kw}, plugged={plugged}"
+    elif plugged:
+        reason = f"plugged={plugged}, charging={charging_state}, power={power_kw}"
+    else:
+        reason = f"plugged={plugged}, charging={charging_state}, power={power_kw}"
+    return plugged or active, reason
+
+
+def _section_fresh(ages: Mapping[str, Any], sections: tuple[str, ...], fresh_max: float) -> bool:
+    """Return True when at least one referenced section has a recent MQTT timestamp."""
+
+    for section in sections:
+        age = ages.get(section)
+        if isinstance(age, (int, float)) and 0 <= age <= fresh_max:
+            return True
+    return False
+
+
+def _sentry_raw_changed(previous: Mapping[str, Any], current: Mapping[str, Any]) -> bool:
+    old_camera = previous.get("sentry_camera_status")
+    new_camera = current.get("sentry_camera_status")
+    old_protect = previous.get("sentry_protect_mode_status")
+    new_protect = current.get("sentry_protect_mode_status")
+    return (
+        (old_camera is not None and new_camera is not None and old_camera != new_camera)
+        or (old_protect is not None and new_protect is not None and old_protect != new_protect)
+    )
+
+
+def _security_changed(previous: Mapping[str, Any], current: Mapping[str, Any]) -> tuple[bool, str]:
+    keys = (
+        "locked",
+        "sentry_mode",
+        "driver_door_open",
+        "passenger_door_open",
+        "rear_left_door_open",
+        "rear_right_door_open",
+        "trunk_open",
+        "frunk_open",
+        "windows_open",
+    )
+    changed = []
+    for key in keys:
+        old, new = previous.get(key), current.get(key)
+        if old is not None and new is not None and old != new:
+            changed.append(f"{key}:{old}->{new}")
+    if _sentry_raw_changed(previous, current):
+        changed.append(
+            "sentry_raw:"
+            f"{previous.get('sentry_camera_status')}/{previous.get('sentry_protect_mode_status')}->"
+            f"{current.get('sentry_camera_status')}/{current.get('sentry_protect_mode_status')}"
+        )
+    return bool(changed), "; ".join(changed)
+
+
+def _comfort_enabled(previous: Mapping[str, Any], current: Mapping[str, Any]) -> tuple[bool, str]:
+    """Wake only on off -> on transitions; level changes and off transitions do not wake."""
+
+    keys = (
+        "is_climate_on",
+        "seat_heater_left",
+        "seat_heater_right",
+        "seat_ventilation_left",
+        "seat_ventilation_right",
+        "steering_wheel_heater",
+        "quick_warm_on",
+        "quick_cool_on",
+    )
+    enabled = []
+    for key in keys:
+        old, new = previous.get(key), current.get(key)
+        if new and not old:
+            enabled.append(key)
+    return bool(enabled), ", ".join(enabled)
+
+
 def adapter_activity(
     adapter: dict[str, Any],
     speed_threshold: float,
     charge_power_floor: float = 0.2,
+    fresh_max: float = 10.0,
 ) -> tuple[bool, str, dict[str, Any]]:
+    section_ages = adapter.get("mqtt_section_ages") or {}
     gear = adapter.get("mqtt_last_shift_state")
     speed_raw = adapter.get("mqtt_last_speed_kmh")
     charging_state = adapter.get("mqtt_charging_state")
     charge_power_raw = adapter.get("mqtt_charger_power_kw")
+    vehicle_state = adapter.get("mqtt_vehicle_state") or {}
+    climate = adapter.get("mqtt_climate_state") or {}
+    charge = adapter.get("mqtt_charge_state") or {}
     speed = float(speed_raw) if isinstance(speed_raw, (int, float)) else None
     charge_power = float(charge_power_raw) if isinstance(charge_power_raw, (int, float)) else None
 
-    state_charging = bool(adapter.get("mqtt_is_charging")) or charging_state in CHARGING_STATES
-    power_charging = charge_power is not None and charge_power > charge_power_floor
-    charging = state_charging or power_charging
-    driving = gear in WAKE_GEARS or (speed is not None and speed > speed_threshold)
+    drive_fresh = _section_fresh(section_ages, ("drive",), fresh_max)
+    charge_fresh = _section_fresh(section_ages, ("charge",), fresh_max)
+    driving = drive_fresh and (gear in WAKE_GEARS or (speed is not None and speed > speed_threshold))
+    charge_activity, charge_reason = _charge_activity(charge)
+    charge_plugged = charge_fresh and charge_activity
+    security_change = False
+    security_reason = ""
+    comfort_wake = False
+    comfort_reason = ""
+    vehicle_fresh = _section_fresh(section_ages, ("ext", "door", "window", "tail", "protectMode"), fresh_max)
+    climate_fresh = _section_fresh(section_ages, ("hvac", "seat", "steerWheel"), fresh_max)
+    sentry_active = vehicle_fresh and _truthy(vehicle_state.get("sentry_mode"))
+    climate_active = climate_fresh and _truthy(climate.get("is_climate_on"))
+    unlocked = vehicle_fresh and vehicle_state.get("locked") is False
 
-    if charging:
-        reason = f"charging={charging_state}, power={charge_power}"
-    elif driving:
+    previous_vehicle_state = adapter.get("_previous_vehicle_state")
+    previous_climate = adapter.get("_previous_climate_state")
+    if isinstance(previous_vehicle_state, Mapping) and vehicle_fresh:
+        security_change, security_reason = _security_changed(previous_vehicle_state, vehicle_state)
+    if isinstance(previous_climate, Mapping) and climate_fresh:
+        comfort_wake, comfort_reason = _comfort_enabled(previous_climate, climate)
+
+    if driving:
         reason = f"gear={gear}, speed={speed}"
+    elif charge_plugged:
+        reason = charge_reason
+    elif security_change:
+        reason = f"vehicle state change: {security_reason}"
+    elif comfort_wake:
+        reason = f"comfort enabled: {comfort_reason}"
+    elif climate_active:
+        reason = "climate_on active"
+    elif unlocked:
+        reason = "vehicle unlocked"
+    elif sentry_active:
+        reason = "sentry_mode active"
     else:
-        reason = f"gear={gear}, speed={speed}, charging={charging_state}"
+        reason = f"gear={gear}, speed={speed}, charging={charging_state}, charge={charge_reason}"
 
     details = {
         "gear": gear,
         "speed": speed,
         "charging_state": charging_state,
         "charge_power_kw": charge_power,
-        "charging": charging,
+        "charging": charge_plugged,
         "driving": driving,
+        "security_change": security_change,
+        "security_reason": security_reason,
+        "comfort_wake": comfort_wake,
+        "comfort_reason": comfort_reason,
+        "climate_active": climate_active,
+        "unlocked": unlocked,
+        "sentry_active": sentry_active,
+        "locked": vehicle_state.get("locked"),
+        "sentry_mode": vehicle_state.get("sentry_mode"),
+        "doors_open": any(
+            _truthy(vehicle_state.get(key))
+            for key in (
+                "driver_door_open",
+                "passenger_door_open",
+                "rear_left_door_open",
+                "rear_right_door_open",
+            )
+        ),
+        "windows_open": _truthy(vehicle_state.get("windows_open")),
+        "trunk_open": _truthy(vehicle_state.get("trunk_open")),
     }
-    return driving or charging, reason, details
+    return (
+        driving
+        or charge_plugged
+        or security_change
+        or comfort_wake
+        or climate_active
+        or unlocked
+        or sentry_active
+    ), reason, details
 
 
 def wake_once(
@@ -267,9 +438,11 @@ def wake_once(
 ) -> None:
     wake = state.setdefault("wake", {})
     adapter_url = env.get("ADAPTER_URL", "http://127.0.0.1:8210/healthz")
-    fresh_max = env_float(env, "WAKE_FRESH_MAX_SECONDS", 10.0)
+    fresh_max = env_float(env, "WAKE_FRESH_MAX_SECONDS", 60.0)
     speed_threshold = env_float(env, "WAKE_SPEED_THRESHOLD_KMH", 0.5)
     charge_power_floor = env_float(env, "WAKE_CHARGE_POWER_FLOOR_KW", 0.2)
+    resume_recheck = env_float(env, "WAKE_RESUME_RECHECK_SECONDS", 10.0)
+    climate_grace = env_float(env, "WAKE_CLIMATE_OFF_GRACE_SECONDS", 180.0)
     enabled = env_bool(env, "WAKE_RESUME_ENABLED", True)
     now = time.time()
 
@@ -287,8 +460,41 @@ def wake_once(
     age = adapter.get("mqtt_message_age_seconds")
     connected = bool(adapter.get("mqtt_tcp_connected") and adapter.get("mqtt_connected"))
     fresh = connected and isinstance(age, (int, float)) and 0 <= age <= fresh_max
-    activity, reason, details = adapter_activity(adapter, speed_threshold, charge_power_floor)
-    active = fresh and activity
+    previous_vehicle_state = wake.get("raw_vehicle_state") if isinstance(wake.get("raw_vehicle_state"), dict) else None
+    previous_climate_state = wake.get("climate_state") if isinstance(wake.get("climate_state"), dict) else None
+    adapter["_previous_vehicle_state"] = previous_vehicle_state
+    adapter["_previous_climate_state"] = previous_climate_state
+    climate = adapter.get("mqtt_climate_state") or {}
+    activity, reason, details = adapter_activity(
+        adapter, speed_threshold, charge_power_floor, fresh_max
+    )
+
+    climate_active = bool(details.get("climate_active"))
+    last_climate_active_at = wake.get("last_climate_active_at")
+    if climate_active:
+        last_climate_active_at = now
+    elif not isinstance(last_climate_active_at, (int, float)):
+        last_climate_active_at = None
+
+    climate_grace_active = climate_active or (
+        isinstance(last_climate_active_at, (int, float))
+        and now - last_climate_active_at <= climate_grace
+    )
+    if climate_grace_active and not activity:
+        elapsed = now - last_climate_active_at if last_climate_active_at is not None else 0.0
+        remaining = max(0.0, climate_grace - elapsed)
+        activity = True
+        reason = f"climate off grace, {remaining:.0f}s left"
+
+    details["climate_grace_active"] = climate_grace_active
+    details["climate_grace_seconds"] = climate_grace
+    details["climate_grace_remaining_seconds"] = (
+        max(0.0, climate_grace - (now - last_climate_active_at))
+        if last_climate_active_at is not None
+        else 0.0
+    )
+
+    active = connected and activity
 
     wake.update(
         enabled=True,
@@ -300,26 +506,55 @@ def wake_once(
         last_charge_power_kw=details["charge_power_kw"],
         last_activity=reason,
         last_error=None,
+        vehicle_state=details,
+        raw_vehicle_state=adapter.get("mqtt_vehicle_state") or {},
+        raw_climate_state=climate,
+        climate_state=climate,
+        last_climate_active_at=last_climate_active_at,
+        climate_grace_active=climate_grace_active,
+        climate_grace_seconds=climate_grace,
     )
 
     if not active:
-        if wake.get("active"):
-            log(f"Wake watcher reset: {reason}, fresh={fresh}, age={age}", log_path)
+        section_ages = adapter.get("mqtt_section_ages") or {}
+        if details.get("security_change") or details.get("comfort_wake"):
+            log(
+                f"Wake watcher state changed but not resumed: {reason}, connected={connected}, "
+                f"fresh={fresh}, age={age}, sections={json.dumps(section_ages, ensure_ascii=False)}",
+                log_path,
+            )
+        elif wake.get("active"):
+            log(
+                f"Wake watcher reset: {reason}, fresh={fresh}, age={age}, "
+                f"sections={json.dumps(section_ages, ensure_ascii=False)}",
+                log_path,
+            )
         wake.update(active=False, resumed=False)
         return
 
     if wake.get("resumed"):
         wake["active"] = True
-        return
+        last_resume = float(wake.get("last_resume_at") or 0)
+        if now - last_resume < resume_recheck:
+            return
 
     ok, detail = resume_elixir_logging()
     wake["active"] = True
     wake["resumed"] = ok
+    section_ages = adapter.get("mqtt_section_ages") or {}
     if ok:
         wake["last_resume_at"] = now
-        log(f"Wake watcher: Elixir resume triggered; {reason}, age={age}", log_path)
+        log(
+            f"Wake watcher: Elixir resume triggered; {reason}, age={age}, "
+            f"sections={json.dumps(section_ages, ensure_ascii=False)}",
+            log_path,
+        )
     else:
-        log(f"Wake watcher: resume failed; {reason}, age={age}, error={detail}", log_path)
+        log(
+            f"Wake watcher: resume failed; {reason}, age={age}, "
+            f"sections={json.dumps(section_ages, ensure_ascii=False)}, error={detail}",
+            log_path,
+        )
         if base_url and topic:
             send_ntfy(
                 base_url, topic, auth,
@@ -338,7 +573,7 @@ def run_wake_daemon(
     topic: str,
     auth: tuple[str, str] | None,
 ) -> int:
-    interval = max(1.0, env_float(env, "WAKE_CHECK_INTERVAL_SECONDS", 5.0))
+    interval = max(1.0, env_float(env, "WAKE_CHECK_INTERVAL_SECONDS", 1.0))
     log(f"Wake watcher daemon started, interval={interval:.1f}s", log_path)
     while True:
         try:
@@ -420,6 +655,19 @@ def main(argv: list[str]) -> int:
             add_alert("adapter:mqtt-offline", "warning", "adapter MQTT 快照显示离线", f"state={adapter.get('state')}")
         if adapter.get("mqtt_stale"):
             add_alert("adapter:mqtt-stale", "warning", "MQTT 帧已陈旧", f"age={adapter.get('mqtt_message_age_seconds')}s")
+        section_ages = adapter.get("mqtt_section_ages") or {}
+        stale_sections = {
+            section: round(float(age), 1)
+            for section, age in section_ages.items()
+            if isinstance(age, (int, float)) and age > stale_warn
+        }
+        if stale_sections:
+            add_alert(
+                "adapter:mqtt-section-stale",
+                "warning",
+                "部分 MQTT 状态分区长时间未更新",
+                json.dumps(stale_sections, ensure_ascii=False),
+            )
         age = adapter.get("mqtt_message_age_seconds")
         if isinstance(age, (int, float)):
             if age > stale_crit:

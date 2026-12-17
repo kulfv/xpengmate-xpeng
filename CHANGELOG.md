@@ -10,6 +10,8 @@ A value the car reports as missing is now published as an empty [MQTT topic](htt
 
 ### Improvements and bug fixes
 
+- XPENG: keep the watchdog active while climate is on, the vehicle is unlocked, or sentry mode is active; retain a short climate-off grace period and use MQTT section timestamps for freshness checks.
+- XPENG: map sentry camera/protect status, front trunk, quick warm/cool, and front-seat ventilation; omit unsupported rear-seat heating and ventilation fields.
 - feat: use Grafana 13.2.3 (#5803 - @swiffer)
 - fix(docker): install the CA certificates, so Tzdata can verify TLS and download time zone updates (#5808 - @JakobLichterfeld)
 - fix: use the position's latitude when re-assigning drives and charges to geofences (#5820 - @JakobLichterfeld)

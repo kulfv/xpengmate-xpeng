@@ -2017,6 +2017,12 @@ defmodule TeslaMate.Vehicles.Vehicle do
         {:keep_state, %Data{data | last_used: data.deps.clock.utc_now()},
          [broadcast_summary(), schedule_fetch(30 * i, data)]}
 
+      {:error, :climate_on} ->
+        if suspend?, do: Logger.warning("Climate on ...", car_id: car.id)
+
+        {:keep_state, %Data{data | last_used: data.deps.clock.utc_now()},
+         [broadcast_summary(), schedule_fetch(30 * i, data)]}
+
       {:error, :dogmode} ->
         if suspend?, do: Logger.warning("Dog Mode is enabled ...", car_id: car.id)
 
@@ -2090,6 +2096,9 @@ defmodule TeslaMate.Vehicles.Vehicle do
 
       {%Vehicle{climate_state: %Climate{is_preconditioning: true}}, _} ->
         {:error, :preconditioning}
+
+      {%Vehicle{climate_state: %Climate{is_climate_on: true}}, _} ->
+        {:error, :climate_on}
 
       {%Vehicle{climate_state: %Climate{climate_keeper_mode: "dog"}}, _} ->
         {:error, :dogmode}
