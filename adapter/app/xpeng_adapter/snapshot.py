@@ -38,6 +38,10 @@ COMMAND_STATE_SECTIONS = {
 }
 
 COMMAND_EXCLUDED_FIELDS = {"code", "msg", "cmd_type", "cmd_value", "mode"}
+MQTT_SECTIONS = (
+    "ext", "door", "window", "hvac", "charge", "protectMode", "seat",
+    "steerWheel", "tail", "tpms", "power", "odometer", "trunkPower",
+)
 SEAT_STATE_KEYS = {
     "driver_seat_heat",
     "passenger_seat_heat",
@@ -181,6 +185,30 @@ def build_rest_snapshot(
     }
 
 
+def _section_map(body: Mapping[str, Any], parent: str) -> Mapping[str, Any]:
+    block = body.get(parent)
+    return block if isinstance(block, Mapping) else {}
+
+
+def update_section_metadata(
+    previous: dict[str, Any], frame: Mapping[str, Any], *, now_ms: int | None = None
+) -> dict[str, Any]:
+    """Record last MQTT timestamp and raw copy for each accepted section."""
+
+    merged = deepcopy(dict(previous))
+    now_ms = now_ms or int(time.time() * 1000)
+    sections = merged.setdefault("meta", {}).setdefault("sections", {})
+    for parent in ("instant", "interval"):
+        block = _section_map(frame, parent)
+        for section, values in block.items():
+            if not isinstance(values, Mapping):
+                continue
+            entry = sections.setdefault(section, {})
+            entry["updated_ms"] = now_ms
+            entry["raw"] = deepcopy(dict(values))
+    return merged
+
+
 def merge_mqtt_snapshot(previous: Mapping[str, Any], frame: Mapping[str, Any]) -> dict[str, Any]:
     """Merge a partial MQTT frame into the previous live snapshot.
 
@@ -195,6 +223,7 @@ def merge_mqtt_snapshot(previous: Mapping[str, Any], frame: Mapping[str, Any]) -
     frame_meta = frame.get("meta") if isinstance(frame, Mapping) else None
     if isinstance(frame_meta, Mapping):
         merged["meta"] = deep_merge(previous_meta or {}, frame_meta)
+    merged = update_section_metadata(merged, frame)
     return merged
 
 
@@ -216,9 +245,18 @@ def merge_rest_into_live(live: Mapping[str, Any], rest: Mapping[str, Any]) -> di
         merged["instant"] = dict(live_instant or {})
 
     rest_instant = rest.get("instant")
+    sections_meta = (
+        merged.get("meta", {}).get("sections")
+        if isinstance(merged.get("meta"), Mapping)
+        else None
+    )
     if isinstance(rest_instant, Mapping):
         target = merged["instant"]
         for section, values in rest_instant.items():
             if isinstance(values, Mapping):
-                target.setdefault(section, {}).update(_clean_section(values))
+                already_mqtt = isinstance(sections_meta, Mapping) and isinstance(
+                    sections_meta.get(section), Mapping
+                )
+                if not already_mqtt:
+                    target.setdefault(section, {}).update(_clean_section(values))
     return merged
