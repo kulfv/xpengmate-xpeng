@@ -598,6 +598,12 @@ def build_charge_state(
         "charge_port_cold_weather_mode": None,
         "timestamp": timestamp,
     }
+    # Path 1: raw decimal samples preserved alongside the legacy integer fields.
+    # These keys are excluded from CHARGE_INTEGER_FIELDS and survive
+    # normalise_charge_state; they are not consumed by TeslaMate's Ecto schema.
+    charge_state["charger_power_kw_raw"] = None if power is None else round(power, 2)
+    charge_state["charger_voltage_raw"] = None if voltage is None else round(voltage, 2)
+    charge_state["charger_current_raw"] = None if current is None else round(current, 2)
     # TeslaMate stores these as integers; XPENG's fractional telemetry would be
     # rejected with "is invalid" and take the whole charge sample with it.
     normalise_charge_state(charge_state)

@@ -10,6 +10,9 @@ A value the car reports as missing is now published as an empty [MQTT topic](htt
 
 ### Improvements and bug fixes
 
+- XPENG (adapter): reset per-session charge statistics on the active/inactive session boundary and record the start SOC, start range and frame timestamp; prefer a fresh vehicle-reported statistics block, fall back to a SOC-delta × configured-usable-capacity estimate, and mark the capacity source; expose session baseline and energy source on the health endpoint.
+- XPENG (adapter): keep raw decimal connector power, voltage and current alongside the legacy integer columns; integrate a session wall-side energy estimate in collector memory only; treat connector codes outside the attached set as a disconnected cable.
+- XPENG (engine): forward the raw decimal connector power, voltage and current keys through the charge-state mapping without coercing them into the legacy integer fields.
 - XPENG: keep the watchdog active while climate is on, the vehicle is unlocked, or sentry mode is active; retain a short climate-off grace period and use MQTT section timestamps for freshness checks.
 - XPENG: map sentry camera/protect status, front trunk, quick warm/cool, and front-seat ventilation; omit unsupported rear-seat heating and ventilation fields.
 - feat: use Grafana 13.2.3 (#5803 - @swiffer)

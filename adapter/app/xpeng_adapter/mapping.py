@@ -28,6 +28,11 @@ CHARGING_STATE_NAMES = {
     15: "Unknown",
 }
 
+#: Raw XPENG connector codes treated as a cable attached. Mirrors the upstream
+#: engine's ``CHARGE_CONNECTOR_ATTACHED`` tuple; codes outside this set are not
+#: cable evidence even when the parked REST/port flags remain non-zero.
+CHARGE_CONNECTOR_ATTACHED = (1, 2, 3, 4, 5, 6)
+
 
 def dig(data: Any, *path: str, default: Any = None) -> Any:
     node: Any = data
@@ -216,7 +221,11 @@ def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
     gun_status = as_int(charge_i.get("charge_gun_status"))
     connector_status = as_int(charge_i.get("charge_connector_status"))
     charging_state = charging_state_name(charge_i.get("charging_state"))
-    if charging_state == "Unknown" and gun_status in (0, None) and connector_status in (0, None):
+    if (
+        charging_state == "Unknown"
+        and gun_status in (0, None)
+        and connector_status not in CHARGE_CONNECTOR_ATTACHED
+    ):
         charging_state = "Disconnected"
     is_charging = charging_state in ("Starting", "Charging")
     if is_charging:
@@ -280,6 +289,12 @@ def normalize(raw: Mapping[str, Any]) -> dict[str, Any]:
         "charger_power": None if power_kw is None else int(round(power_kw)),
         "charger_voltage": None if voltage is None else int(round(voltage)),
         "charger_actual_current": None if current_a is None else int(round(current_a)),
+        # Path 1: raw decimal samples kept alongside the legacy integer columns.
+        # These keys are not consumed by TeslaMate's Ecto Charge schema and must
+        # not be coerced into the integer legacy fields above.
+        "charger_power_kw_raw": None if power_kw is None else round(power_kw, 2),
+        "charger_voltage_raw": None if voltage is None else round(voltage, 2),
+        "charger_current_raw": None if current_a is None else round(current_a, 2),
         "charge_miles_added": km_to_miles(added_range_km),
         "charge_miles_added_rated": km_to_miles(added_range_km),
         "charge_miles_added_ideal": km_to_miles(added_range_km),
