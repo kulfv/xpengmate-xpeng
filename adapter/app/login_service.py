@@ -1,4 +1,4 @@
-"""Browser-assisted collector-account login service for the XPENG adapter.
+"""Browser-assisted main-account login service for the XPENG adapter.
 
 The first login needs human interaction: the SMS code arrives on the owner's
 phone, and both NetEase Yidun slider tickets must be produced by a real drag.
@@ -38,7 +38,7 @@ PAGE = """<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XPENG 采集账号登录</title>
+<title>XPENG 主账号登录</title>
 <script src="https://cstaticdun.126.net/load.min.js"></script>
 <style>
 :root { color-scheme: light; }
@@ -59,9 +59,9 @@ input { width:100%; box-sizing:border-box; padding:13px; margin-bottom:12px;
 </style></head>
 <body><div class="card">
 <h1>手机号登录</h1>
-<p class="sub">验证码发送至采集账号手机号；两道滑块均需真人拖动。</p>
+<p class="sub">验证码发送至主账号手机号；两道滑块均需真人拖动。</p>
 <div id="step1">
-<input id="mobile" inputmode="tel" maxlength="11" placeholder="采集账号手机号" autocomplete="tel">
+<input id="mobile" inputmode="tel" maxlength="11" placeholder="主账号手机号" autocomplete="tel">
 <button id="go">开始验证</button><div id="captcha"></div>
 </div>
 <div id="step2" class="hide">
@@ -84,7 +84,7 @@ fetch('/api/state').then(r => r.json()).then(s => {
   if (s.mobile) mobileInput.value = s.mobile;
   if (s.xid) { document.getElementById('step1').classList.add('hide');
                document.getElementById('step2').classList.remove('hide'); }
-  if (s.logged_in) msg('采集账号会话已保存，可关闭本页面。', 'ok');
+  if (s.logged_in) msg('主账号会话已保存，可关闭本页面。', 'ok');
 });
 
 initNECaptcha({ captchaId: '%CAPTCHA_ID%', element: '#captcha', mode: 'popup', width: '329px',
@@ -102,7 +102,7 @@ initNECaptcha({ captchaId: '%CAPTCHA_ID%', element: '#captcha', mode: 'popup', w
 
 document.getElementById('go').onclick = () => {
   if (!inst) { msg('滑块尚未就绪，请稍候', 'err'); return; }
-  if (!mobileInput.value.trim()) { msg('请先输入采集账号手机号', 'err'); return; }
+  if (!mobileInput.value.trim()) { msg('请先输入主账号手机号', 'err'); return; }
   msg('请拖动滑块'); inst.popUp();
 };
 
@@ -128,7 +128,7 @@ initNECaptcha({ captchaId: '%CAPTCHA_ID%', element: '#captcha2', mode: 'popup', 
       body: JSON.stringify({ validate: data.validate }) });
     const j = await r.json();
     if (!j.ok) { msg('换 token 失败：' + j.error, 'err'); return; }
-    msg('登录成功，采集账号会话已保存', 'ok');
+    msg('登录成功，主账号会话已保存', 'ok');
   } }, instance => { inst2 = instance; });
 
 document.getElementById('go2').onclick = () => {
@@ -187,7 +187,7 @@ class LoginHandler(BaseHTTPRequestHandler):
                 mobile = (body.get("mobile") or STATE["mobile"]).strip()
                 validate = (body.get("validate") or "").strip()
                 if not mobile:
-                    return self._json(400, {"ok": False, "error": "缺少采集账号手机号"})
+                    return self._json(400, {"ok": False, "error": "缺少主账号手机号"})
                 if not validate:
                     return self._json(400, {"ok": False, "error": "没有拿到滑块票据"})
                 STATE["mobile"] = mobile

@@ -422,7 +422,7 @@ def save(at, rt, uid=None):
 
 def main():
     ap = argparse.ArgumentParser(description='手机号登录拿 token')
-    ap.add_argument('--mobile', default='')
+    ap.add_argument('--mobile', default='13000000000')
     ap.add_argument('--code', help='短信验证码')
     ap.add_argument('--xid', help='发码会话的 XP-Xid（官方 App 发码时拿到）')
     ap.add_argument('--validate', help='易盾票据；给了就由本脚本发码')

@@ -38,6 +38,20 @@ TAKEOVER_CODE = 4003007
 LIVE_DIR = Path(os.environ.get("XPENG_MAIN_LIVE_DIR", "/data/engine/data/main"))
 FRAME_DIR = LIVE_DIR / "mqtt-frames"
 DIAG_DIR = LIVE_DIR / "diag-mqtt"
+FRAME_RETENTION = max(0, int(os.environ.get("XPENG_MQTT_FRAME_RETENTION", "500")))
+DIAG_RETENTION = max(0, int(os.environ.get("XPENG_MQTT_DIAG_RETENTION", "200")))
+
+
+def _prune_payload_dir(directory: Path, retention: int) -> None:
+    """Keep only the newest diagnostic/raw frame files to avoid unbounded growth."""
+    if retention <= 0 or not directory.exists():
+        return
+    try:
+        files = sorted(path for path in directory.iterdir() if path.is_file())
+        for old_path in files[: max(0, len(files) - retention)]:
+            old_path.unlink(missing_ok=True)
+    except OSError:
+        return
 
 
 class MqttCollector:
@@ -182,14 +196,22 @@ class MqttCollector:
             }
             print(f"XPENG rejected msg_content={compact}", flush=True)
         if not body:
-            try:
-                DIAG_DIR.mkdir(parents=True, exist_ok=True)
-                diag_path = DIAG_DIR / f"rejected-{time.strftime('%Y%m%d-%H%M%S')}-{self.messages:03d}.json"
-                diag_path.write_bytes(message.payload)
-            except OSError as exc:
-                print(f"XPENG MQTT rejected frame save failed: {type(exc).__name__}: {exc}", flush=True)
-            else:
-                print(f"XPENG MQTT rejected frame saved: {diag_path.name}", flush=True)
+            msg_content = decoded.get("msg_content") if isinstance(decoded, Mapping) else None
+            is_ack = (
+                isinstance(msg_content, Mapping)
+                and not any(isinstance(value, (dict, list)) for value in msg_content.values())
+                and set(msg_content).issubset({"code", "msg", "mode"})
+            )
+            if not is_ack:
+                try:
+                    DIAG_DIR.mkdir(parents=True, exist_ok=True)
+                    diag_path = DIAG_DIR / f"rejected-{time.strftime('%Y%m%d-%H%M%S')}-{self.messages:03d}.json"
+                    diag_path.write_bytes(message.payload)
+                except OSError as exc:
+                    print(f"XPENG MQTT rejected frame save failed: {type(exc).__name__}: {exc}", flush=True)
+                else:
+                    print(f"XPENG MQTT rejected frame saved: {diag_path.name}", flush=True)
+            _prune_payload_dir(DIAG_DIR, DIAG_RETENTION)
             return
         self.messages += 1
 
@@ -204,6 +226,7 @@ class MqttCollector:
         except OSError as exc:
             print(f"XPENG MQTT frame save failed: {type(exc).__name__}: {exc}", flush=True)
             frame_path = None
+        _prune_payload_dir(FRAME_DIR, FRAME_RETENTION)
 
         instant = body.get("instant") if isinstance(body.get("instant"), Mapping) else {}
         interval = body.get("interval") if isinstance(body.get("interval"), Mapping) else {}
@@ -273,6 +296,11 @@ class MqttCollector:
         )
         info.wait_for_publish(timeout=10)
         print(f"XPENG MQTT full-status request msg_id={msg_id} publish_rc={info.rc}", flush=True)
+
+    def reconnect(self) -> None:
+        """Close the current MQTT client and establish a fresh broker session."""
+        self.stop()
+        self.start()
 
     def stop(self) -> None:
         if self._client is not None:

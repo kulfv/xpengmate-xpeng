@@ -1,6 +1,6 @@
 """Authenticated domestic REST session for the XPENG adapter.
 
-The session owns the configured collector-account AT/RT and performs signed business calls to
+The session owns the main-account AT/RT and performs signed business calls to
 ``apps.xiaopeng.com``. Vendor modules under ``vendor/`` provide the domestic
 signature, key pool and token-refresh protocol; this layer keeps account
 isolation, error boundaries and response handling inside the adapter.
@@ -72,7 +72,7 @@ class RestSession:
 
     def _require_session(self) -> None:
         if not self.uid or not self.access_token or not self.refresh_token:
-            raise LoginRequired("采集账号会话缺失；需要重新完成浏览器短信登录")
+            raise LoginRequired("主账号会话缺失；需要重新完成浏览器短信登录")
 
     def ensure_fresh(self) -> None:
         """Refresh the access token near expiry. Missing expiry data refreshes once."""
@@ -199,6 +199,19 @@ class RestSession:
             return not expires_at or float(expires_at) > time.time() + 60
         except (TypeError, ValueError):
             return False
+
+    def mqtt_credentials_expiring(self, margin_seconds: float = 0.0) -> bool:
+        """Return True when stored MQTT credentials are invalid, missing, or near expiry."""
+        saved = secrets_store.load_mqtt(self.account)
+        if not self._valid_mqtt_credentials(saved):
+            return True
+        expires_at = saved.get("expires_at")
+        if not expires_at:
+            return False
+        try:
+            return float(expires_at) <= time.time() + max(0.0, margin_seconds)
+        except (TypeError, ValueError):
+            return True
 
     def history_probe(self, endpoint: HistoryEndpoint, payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Probe a history route read-only and return a non-sensitive summary."""

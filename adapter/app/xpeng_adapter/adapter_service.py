@@ -39,6 +39,8 @@ class AdapterService:
         self.store = store or SnapshotStore()
         self.rest_snapshot: dict[str, Any] = {}
         self.collector: mqtt.MqttCollector | None = None
+        self.mqtt_credentials: dict[str, Any] | None = None
+        self._collector_lock = threading.Lock()
         self.last_error: str | None = None
         self._store_lock = threading.Lock()
         self._stop = threading.Event()
@@ -154,6 +156,9 @@ class AdapterService:
             "mqtt_connected": mqtt_connected,
             "mqtt_tcp_connected": tcp_connected,
             "mqtt_messages": getattr(collector, "messages", 0),
+            "mqtt_credential_expires_at": (
+                self.mqtt_credentials.get('expires_at') if self.mqtt_credentials else None
+            ),
             "mqtt_message_age_seconds": message_age,
             "mqtt_last_drive_age_seconds": drive_age,
             "mqtt_last_latitude": getattr(collector, "last_latitude", None),
@@ -388,16 +393,65 @@ class AdapterService:
             self.store.update(merged)
 
     def start_mqtt(self) -> None:
-        credentials = self.session.mqtt_account()
-        self.collector = mqtt.MqttCollector(
-            credentials,
-            uid=self.session.uid,
-            vin=self.session.vin,
-            on_snapshot=self.on_live_snapshot,
-        )
+        self.mqtt_credentials = dict(self.session.mqtt_account())
+        self._start_mqtt_collector(self.mqtt_credentials)
+        self._start_background_tasks()
+
+    def _mqtt_renew_margin_seconds(self) -> float:
+        return max(0.0, float(os.environ.get("XPENG_MQTT_RENEW_MARGIN_SECONDS", "300")))
+
+    @staticmethod
+    def _same_mqtt_credentials(
+        old: Mapping[str, Any] | None, new: Mapping[str, Any]
+    ) -> bool:
+        if not old:
+            return False
+        fields = ("client_id", "username", "password", "server")
+        return all(str(old.get(field)) == str(new.get(field)) for field in fields)
+
+    def _start_mqtt_collector(self, credentials: Mapping[str, Any]) -> None:
+        with self._collector_lock:
+            old_collector = self.collector
+            self.collector = mqtt.MqttCollector(
+                dict(credentials),
+                uid=self.session.uid,
+                vin=self.session.vin,
+                on_snapshot=self.on_live_snapshot,
+            )
+        if old_collector is not None:
+            old_collector.stop()
         self.collector.start()
         self.collector.request_full_status()
-        self._start_background_tasks()
+
+    def _ensure_mqtt_credentials(self) -> None:
+        """Refresh MQTT credentials before expiry; rebuild the collector only on change."""
+        if not self.session.mqtt_credentials_expiring(self._mqtt_renew_margin_seconds()):
+            return
+
+        credentials = self.session.mqtt_account(force=True)
+        with self._collector_lock:
+            old_collector = self.collector
+            old_credentials = self.mqtt_credentials
+            self.mqtt_credentials = dict(credentials)
+            changed = not self._same_mqtt_credentials(old_credentials, credentials)
+            if changed:
+                self.collector = mqtt.MqttCollector(
+                    dict(credentials),
+                    uid=self.session.uid,
+                    vin=self.session.vin,
+                    on_snapshot=self.on_live_snapshot,
+                )
+        if changed:
+            if old_collector is not None:
+                old_collector.stop()
+            self.collector.start()
+            self.collector.request_full_status()
+        print(
+            "XPENG MQTT credentials refreshed; "
+            f"client_id_present={bool(credentials.get('client_id'))} "
+            f"expires_at={credentials.get('expires_at')}",
+            flush=True,
+        )
 
     def stop_mqtt(self) -> None:
         self._stop.set()
@@ -535,6 +589,10 @@ class AdapterService:
         prev_active = False
         last_transition_at = 0.0
         while not self._stop.wait(retry_interval):
+            try:
+                self._ensure_mqtt_credentials()
+            except Exception as exc:  # keep the Provider HTTP API available
+                self.last_error = f"{type(exc).__name__}: {exc}"
             collector = self.collector
             if collector and collector.connected:
                 message_age = None
@@ -545,6 +603,16 @@ class AdapterService:
                         f"XPENG MQTT no accepted frame for {message_age:.1f}s; reconnecting",
                         flush=True,
                     )
+                    old_collector = collector
+                    try:
+                        self._ensure_mqtt_credentials()
+                    except Exception as exc:  # keep the Provider HTTP API available
+                        self.last_error = f"{type(exc).__name__}: {exc}"
+                    collector = self.collector
+                    if collector is not old_collector:
+                        next_status_at = time.monotonic()
+                        prev_active = False
+                        continue
                     collector.reconnect()
                     next_status_at = time.monotonic()
                     prev_active = False
